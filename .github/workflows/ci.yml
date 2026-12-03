@@ -208,13 +208,14 @@ jobs:
       - name: Request deployment
         env:
           DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_REF: ${{ vars.DEPLOY_REF }}
         run: |
           if [ -z "$DEPLOY_URL" ]; then
             echo "::notice::Deployment is not configured for this environment."
             exit 0
           fi
           payload=$(printf '{"ref":"%s","head_commit":{"id":"%s","message":"Image %s"},"commits":[]}' \
-            "$GITHUB_REF" "$GITHUB_SHA" "${GITHUB_REF_NAME}-${GITHUB_SHA}")
+            "${DEPLOY_REF:-$GITHUB_REF}" "$GITHUB_SHA" "${GITHUB_REF_NAME}-${GITHUB_SHA}")
           response=$(mktemp)
           status=$(curl --silent --max-time 60 --output "$response" --write-out '%{http_code}' \
             --request POST \
