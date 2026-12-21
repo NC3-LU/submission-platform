@@ -4,9 +4,12 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FormAccessController;
 use App\Http\Controllers\FormController;
 use App\Http\Controllers\FormFieldController;
+use App\Http\Controllers\SsoController;
 use App\Http\Controllers\SubmissionController;
 use App\Http\Controllers\SubmissionExportController;
+use App\Http\Middleware\EnsureSsoEnabled;
 use App\Http\Middleware\FormAccessMiddleware;
+use App\Http\Middleware\RemoveServerHeaders;
 use Illuminate\Support\Facades\Route;
 
 // Public routes (no authentication required)
@@ -26,6 +29,20 @@ Route::get('/forms/access/{token}', [FormAccessController::class, 'accessForm'])
 // Form submission routes - public facing but protected by FormAccessMiddleware
 Route::get('/forms/{form}/submit', [SubmissionController::class, 'show'])->name('submissions.create');
 Route::get('/thank-you', [SubmissionController::class, 'thankyou'])->name('submissions.thankyou');
+
+// Single sign-on, next to the local login. Every route answers 404 unless SSO_ENABLED is set.
+Route::prefix('auth/sso')->name('sso.')->middleware(EnsureSsoEnabled::class)->group(function () {
+    Route::middleware(['guest', 'throttle:30,1'])->group(function () {
+        Route::get('/login', [SsoController::class, 'login'])->name('login');
+        Route::get('/callback', [SsoController::class, 'callback'])->name('callback');
+    });
+
+    // Called by the identity provider, not by a browser: no session, cookies or CSRF token.
+    Route::post('/back-channel-logout', [SsoController::class, 'backChannelLogout'])
+        ->name('back-channel-logout')
+        ->withoutMiddleware('web')
+        ->middleware([RemoveServerHeaders::class, 'throttle:60,1']);
+});
 
 // Authenticated routes
 Route::middleware([

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Optional single sign-on through the NC3 auth adapter (OpenID Connect), offered next to the email and password login and switched on with `SSO_ENABLED`.
 - Optional maximum number of selections for checkbox questions, set in the form builder and enforced for browser and API submissions.
 
 ### Fixed

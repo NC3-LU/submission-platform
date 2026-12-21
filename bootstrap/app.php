@@ -6,6 +6,7 @@ use App\Http\Middleware\DeprecatedApiRoute;
 use App\Http\Middleware\FormAccessMiddleware;
 use App\Http\Middleware\RemoveServerHeaders;
 use App\Http\Middleware\RequireApiTokenAbility;
+use App\Http\Middleware\VerifySsoSession;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -53,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             FormAccessMiddleware::class,
             RemoveServerHeaders::class,
+            VerifySsoSession::class,
         ]);
 
         // API middleware
