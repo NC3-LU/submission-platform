@@ -56,6 +56,12 @@ class SsoController extends Controller
             return $this->failed($result->reason->value);
         }
 
+        if (! $users->tenantAllowed($result->principal)) {
+            $sessions->delete($result->sessionId);
+
+            return $this->failed('tenant not allowed', $result->principal->tenant, __('Your organisation is not allowed to log in here with single sign-on.'));
+        }
+
         $user = $users->forPrincipal($result->principal);
         if ($user === null) {
             $sessions->delete($result->sessionId);

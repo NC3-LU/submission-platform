@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Models\User;
 use App\Services\Sso\SsoSession;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Testing\TestResponse;
 use Nc3\AuthAdapter\AuthAdapterInterface;
 use Nc3\AuthAdapter\AuthFailed;
@@ -30,7 +33,7 @@ class SsoLoginTest extends TestCase
     {
         parent::setUp();
 
-        config(['sso.enabled' => true]);
+        config(['sso.enabled' => true, 'sso.allowed_tenants' => ['tenant-a']]);
         $this->adapter = new FakeAuthAdapter($this->app->make(SessionStoreInterface::class));
         $this->app->instance(AuthAdapterInterface::class, $this->adapter);
     }
@@ -88,7 +91,7 @@ class SsoLoginTest extends TestCase
         $this->assertSame(1, User::count());
     }
 
-    public function test_an_existing_verified_account_is_linked_and_keeps_its_role_and_password(): void
+    public function test_an_existing_verified_account_is_linked_and_keeps_its_role(): void
     {
         $user = User::factory()->create(['email' => 'alice@example.com', 'role' => 'internal_evaluator']);
         $this->adapter->principal = $this->principal(email: 'alice@example.com');
@@ -99,7 +102,109 @@ class SsoLoginTest extends TestCase
         $user->refresh();
         $this->assertSame('sub-1', $user->oidc_sub);
         $this->assertSame('internal_evaluator', $user->role);
-        $this->assertTrue(Hash::check('password', $user->password));
+    }
+
+    public function test_linking_an_account_removes_every_local_way_into_it(): void
+    {
+        $user = User::factory()->create(['email' => 'alice@example.com']);
+        $user->forceFill(['remember_token' => 'old-remember-token'])->save();
+        DB::table('sessions')->insert([
+            'id' => 'an-older-password-session', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time(),
+        ]);
+        $this->adapter->principal = $this->principal(email: 'alice@example.com');
+
+        $this->returnFromIdp();
+
+        $user->refresh();
+        $this->assertFalse(Hash::check('password', $user->password));
+        $this->assertNotSame('old-remember-token', $user->remember_token);
+        $this->assertSame(0, DB::table('sessions')->where('id', 'an-older-password-session')->count());
+    }
+
+    public function test_a_linked_account_cannot_get_a_local_password_back(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'alice@example.com']);
+        $user->forceFill(['oidc_sub' => 'sub-1'])->save();
+
+        $this->post('/forgot-password', ['email' => 'alice@example.com'])->assertSessionHasNoErrors();
+        Notification::assertNothingSent();
+
+        $this->post('/reset-password', [
+            'token' => Password::broker()->createToken($user),
+            'email' => 'alice@example.com',
+            'password' => 'A-new-long-passphrase-42!',
+            'password_confirmation' => 'A-new-long-passphrase-42!',
+        ])->assertSessionHasErrors('email');
+        $this->assertFalse(Hash::check('A-new-long-passphrase-42!', $user->refresh()->password));
+    }
+
+    public function test_password_reset_works_again_for_linked_accounts_once_sso_is_off(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'alice@example.com']);
+        $user->forceFill(['oidc_sub' => 'sub-1'])->save();
+        config(['sso.enabled' => false]);
+
+        $this->post('/forgot-password', ['email' => 'alice@example.com']);
+
+        Notification::assertSentTo($user, ResetPassword::class);
+    }
+
+    public function test_password_reset_is_unchanged_for_accounts_without_sso(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'bob@example.com']);
+
+        $this->post('/forgot-password', ['email' => 'bob@example.com']);
+
+        Notification::assertSentTo($user, ResetPassword::class);
+    }
+
+    public function test_an_organisation_outside_the_allow_list_is_refused(): void
+    {
+        config(['sso.allowed_tenants' => ['some-other-tenant']]);
+        $this->adapter->principal = $this->principal();
+
+        $this->returnFromIdp()->assertRedirect(route('login'))->assertSessionHasErrors('sso');
+
+        $this->assertLoggedOut();
+        $this->assertSame(0, User::count());
+        $this->assertSame(0, DB::table('sso_sessions')->count());
+    }
+
+    public function test_an_empty_allow_list_refuses_everyone(): void
+    {
+        config(['sso.allowed_tenants' => []]);
+        $this->adapter->principal = $this->principal();
+
+        $this->returnFromIdp()->assertRedirect(route('login'));
+
+        $this->assertLoggedOut();
+        $this->assertSame(0, User::count());
+    }
+
+    public function test_a_linked_user_is_refused_once_their_organisation_leaves_the_allow_list(): void
+    {
+        $user = User::factory()->create(['email' => 'alice@example.com']);
+        $user->forceFill(['oidc_sub' => 'sub-1', 'tenant' => 'tenant-a'])->save();
+        config(['sso.allowed_tenants' => ['some-other-tenant']]);
+        $this->adapter->principal = $this->principal();
+
+        $this->returnFromIdp()->assertRedirect(route('login'));
+
+        $this->assertLoggedOut();
+        $this->assertSame(0, DB::table('sso_sessions')->count());
+    }
+
+    public function test_the_allow_list_setting_accepts_commas_and_spaces(): void
+    {
+        putenv('OIDC_ALLOWED_TENANTS=111, 222 333');
+        try {
+            $this->assertSame(['111', '222', '333'], (require config_path('sso.php'))['allowed_tenants']);
+        } finally {
+            putenv('OIDC_ALLOWED_TENANTS');
+        }
     }
 
     public function test_an_unverified_local_account_is_never_linked(): void

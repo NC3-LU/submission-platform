@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Optional single sign-on through the NC3 auth adapter (OpenID Connect), offered next to the email and password login and switched on with `SSO_ENABLED`.
+- Optional single sign-on through the NC3 auth adapter (OpenID Connect), offered next to the email and password login and switched on with `SSO_ENABLED`. Only organisations listed in `OIDC_ALLOWED_TENANTS` may log in, and an account linked to single sign-on no longer has a local password.
 - Optional maximum number of selections for checkbox questions, set in the form builder and enforced for browser and API submissions.
 
 ### Fixed

@@ -87,6 +87,27 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->hasMany(Form::class);
     }
 
+    /**
+     * An account linked to single sign-on has no local password while single
+     * sign-on is on, so that disabling the user at the identity provider
+     * locks them out here too.
+     */
+    public function usesSingleSignOnOnly(): bool
+    {
+        return $this->oidc_sub !== null && config('sso.enabled');
+    }
+
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        // Sent to nobody, and the page answers as usual, so it does not
+        // reveal which accounts are linked.
+        if ($this->usesSingleSignOnOnly()) {
+            return;
+        }
+
+        parent::sendPasswordResetNotification($token);
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === 'admin';

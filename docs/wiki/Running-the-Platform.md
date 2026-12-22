@@ -75,6 +75,37 @@ Monitor disk space, queue delays, failed jobs, scanner failures, backup freshnes
 
 Never use `docker compose down -v` on an installation whose data you need to retain. Follow the runbook for exact commands and recovery checks.
 
+## Single sign-on
+
+Single sign-on is optional and is offered next to the email and password login. It uses OpenID Connect through the NC3 auth adapter.
+
+Register these on the client at the identity provider:
+
+| Setting | Value |
+| --- | --- |
+| Redirect URI | `<APP_URL>/auth/sso/callback` |
+| Post-logout redirect URI | `<APP_URL>/` |
+| Back-channel logout URI | `<APP_URL>/auth/sso/back-channel-logout` |
+
+Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_POST_LOGOUT_REDIRECT_URI` and `OIDC_ALLOWED_TENANTS`, and switch it on with `SSO_ENABLED=true`.
+
+`OIDC_ALLOWED_TENANTS` is required. It lists the organisation IDs at the identity provider whose users may log in, separated by commas. While it is empty, every single sign-on login is refused. Removing an organisation stops new logins; sessions already open end at their idle timeout (`SESSION_TTL_SECONDS`, 20 minutes by default).
+
+How accounts are matched:
+
+- A returning user is recognised by the identity provider's user ID, so a later email change does not break the link.
+- On a first login, an existing account with the same email address is linked, but only when both the identity provider and the local account have verified that address. Otherwise a new account is created with the `user` role.
+- A linked account logs in through single sign-on only. Its local password, remember-me cookie and open password sessions are removed when it is linked, and "Forgot your password?" does nothing for it. If single sign-on is switched off later, linked users can set a password again with "Forgot your password?".
+- A linked user cannot use features that ask for the password again: managing local two-factor authentication, logging out other browser sessions and deleting their own account.
+
+### When a single sign-on user leaves
+
+Disabling the user at the identity provider ends their single sign-on sessions and blocks further logins. It does **not** revoke their API tokens. Also do the following in the platform:
+
+1. Revoke the user's API tokens.
+2. Review their webhooks and other integrations.
+3. Transfer their forms (see below), then delete the account or lower its role.
+
 ## Transfer forms when an owner leaves
 
 Preview the transfer to an existing, verified evaluator or administrator:

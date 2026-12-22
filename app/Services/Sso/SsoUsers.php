@@ -3,11 +3,22 @@
 namespace App\Services\Sso;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Nc3\AuthAdapter\Principal;
 
 class SsoUsers
 {
+    /**
+     * Only organisations the operator listed may log in. An empty list lets
+     * nobody in, so a forgotten setting cannot open the door to every
+     * organisation on the identity provider.
+     */
+    public function tenantAllowed(Principal $principal): bool
+    {
+        return in_array($principal->tenant, (array) config('sso.allowed_tenants', []), true);
+    }
+
     /**
      * Find, link or create the local account for a single sign-on identity.
      * Returns null when the identity cannot be tied to an account safely.
@@ -49,7 +60,18 @@ class SsoUsers
             // owner has to confirm the address on the account first.
             return null;
         }
-        $user->forceFill(['oidc_sub' => $principal->userId, 'tenant' => $principal->tenant])->save();
+
+        // From here on the identity provider decides who gets in, so that
+        // disabling the user there is enough. Everything that would still open
+        // the account without it goes: the password, the remember-me cookie
+        // and sessions already logged in with the password.
+        $user->forceFill([
+            'oidc_sub' => $principal->userId,
+            'tenant' => $principal->tenant,
+            'password' => Str::random(64),
+            'remember_token' => Str::random(60),
+        ])->save();
+        DB::table('sessions')->where('user_id', $user->id)->delete();
 
         return $user;
     }
