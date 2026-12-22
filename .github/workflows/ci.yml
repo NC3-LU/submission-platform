@@ -61,9 +61,6 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Audit PHP dependencies
-        run: composer audit --locked --no-interaction
-
       - name: Check PHP formatting
         run: composer lint
 

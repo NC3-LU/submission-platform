@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Keep checkbox selections that a respondent makes while an earlier selection on the same question is still being saved.
 
+### Changed
+- Audit locked PHP dependencies once a day on `main` and report findings in an issue, instead of failing every pull request when a new advisory is published.
+
 ## [3.0.1] - 2026-10-07
 
 ### Fixed
