@@ -13,6 +13,8 @@
         "dedoc/scramble": "^0.13.43",
         "ext-curl": "*",
         "filament/filament": "^3.3.4",
+        "guzzlehttp/guzzle": "^7.8.2 || ^8.0",
+        "guzzlehttp/psr7": "^2.9 || ^3.0",
         "laravel/framework": "^13.0",
         "laravel/jetstream": "^5.2",
         "laravel/sanctum": "^4.0",

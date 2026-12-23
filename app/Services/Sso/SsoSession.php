@@ -17,7 +17,10 @@ class SsoSession
 
     public const LOGOUT_URL_ATTRIBUTE = 'sso.logout_url';
 
-    public function __construct(private readonly SessionStoreInterface $sessions) {}
+    public function __construct(
+        private readonly SessionStoreInterface $sessions,
+        private readonly SsoUsers $users,
+    ) {}
 
     public function id(Request $request): ?string
     {
@@ -32,7 +35,20 @@ class SsoSession
             return false;
         }
         try {
-            return app(AuthAdapterInterface::class)->getPrincipal($id) !== null;
+            $principal = app(AuthAdapterInterface::class)->getPrincipal($id);
+            if ($principal === null) {
+                return false;
+            }
+            // Checked on every request, not only at login: the timeout slides,
+            // so an active user of an organisation taken off the allow-list
+            // would otherwise stay in for as long as they keep clicking.
+            if (! $this->users->tenantAllowed($principal)) {
+                $this->sessions->delete($id);
+
+                return false;
+            }
+
+            return true;
         } catch (Throwable $e) {
             Log::warning('SSO session check failed', ['error' => $e->getMessage()]);
 

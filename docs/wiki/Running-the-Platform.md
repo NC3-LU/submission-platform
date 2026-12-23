@@ -89,7 +89,7 @@ Register these on the client at the identity provider:
 
 Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_POST_LOGOUT_REDIRECT_URI` and `OIDC_ALLOWED_TENANTS`, and switch it on with `SSO_ENABLED=true`.
 
-`OIDC_ALLOWED_TENANTS` is required. It lists the organisation IDs at the identity provider whose users may log in, separated by commas. While it is empty, every single sign-on login is refused. Removing an organisation stops new logins; sessions already open end at their idle timeout (`SESSION_TTL_SECONDS`, 20 minutes by default).
+`OIDC_ALLOWED_TENANTS` is required. It lists the organisation IDs at the identity provider whose users may log in, separated by commas. While it is empty, every single sign-on login is refused. Removing an organisation stops new logins and ends its users' open sessions on their next request. In containers, restart the application after changing the value so the new list is loaded.
 
 How accounts are matched:
 

@@ -6,11 +6,13 @@ use App\Http\Responses\FilamentLogoutResponse;
 use App\Http\Responses\LogoutResponse;
 use App\Services\Sso\CacheTransactionStore;
 use App\Services\Sso\DatabaseSessionStore;
+use App\Services\Sso\SsoAwareUserProvider;
 use App\Services\Sso\SsoSession;
 use Filament\Http\Responses\Auth\Contracts\LogoutResponse as FilamentLogoutResponseContract;
 use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
@@ -52,6 +54,8 @@ class SsoServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Auth::provider('eloquent-sso', fn ($app, array $config) => new SsoAwareUserProvider($app['hash'], $config['model']));
+
         $this->app->singleton(LogoutResponseContract::class, LogoutResponse::class);
         $this->app->bind(FilamentLogoutResponseContract::class, FilamentLogoutResponse::class);
 

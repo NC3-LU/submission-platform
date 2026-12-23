@@ -334,6 +334,19 @@ class SsoLoginTest extends TestCase
         $this->get('/dashboard')->assertOk();
     }
 
+    public function test_an_open_session_ends_when_its_organisation_leaves_the_allow_list(): void
+    {
+        $this->adapter->principal = $this->principal();
+        $this->returnFromIdp();
+        $this->get('/dashboard')->assertOk();
+
+        config(['sso.allowed_tenants' => ['some-other-tenant']]);
+
+        $this->get('/dashboard')->assertRedirect(route('login'));
+        $this->assertLoggedOut();
+        $this->assertSame(0, DB::table('sso_sessions')->count());
+    }
+
     public function test_an_expired_sso_session_logs_the_user_out(): void
     {
         $this->adapter->principal = $this->principal();
@@ -385,6 +398,44 @@ class SsoLoginTest extends TestCase
         $this->post('/logout')->assertRedirect('/');
 
         $this->assertSame(0, $this->adapter->logouts);
+    }
+
+    public function test_a_linked_account_cannot_log_in_with_a_password_even_if_it_has_one(): void
+    {
+        $user = User::factory()->create(['email' => 'alice@example.com', 'password' => 'a-known-password']);
+        $user->forceFill(['oidc_sub' => 'sub-1'])->save();
+
+        $this->post('/login', ['email' => 'alice@example.com', 'password' => 'a-known-password'])
+            ->assertSessionHasErrors('email');
+        $this->assertFalse(Auth::guard('web')->check());
+
+        $this->assertFalse(Auth::guard('web')->attempt(['email' => 'alice@example.com', 'password' => 'a-known-password']));
+    }
+
+    public function test_the_same_password_works_again_once_sso_is_off(): void
+    {
+        $user = User::factory()->create(['email' => 'alice@example.com', 'password' => 'a-known-password']);
+        $user->forceFill(['oidc_sub' => 'sub-1'])->save();
+        config(['sso.enabled' => false]);
+
+        $this->assertTrue(Auth::guard('web')->attempt(['email' => 'alice@example.com', 'password' => 'a-known-password']));
+    }
+
+    public function test_a_linked_account_cannot_come_back_through_a_remember_me_cookie(): void
+    {
+        $user = User::factory()->create(['email' => 'alice@example.com']);
+        $user->forceFill(['oidc_sub' => 'sub-1', 'remember_token' => 'remember-me'])->save();
+
+        $this->assertNull(Auth::guard('web')->getProvider()->retrieveByToken($user->id, 'remember-me'));
+    }
+
+    public function test_a_linked_account_in_a_session_without_sso_is_logged_out(): void
+    {
+        $user = User::factory()->create(['email' => 'alice@example.com']);
+        $user->forceFill(['oidc_sub' => 'sub-1'])->save();
+
+        $this->actingAs($user)->get('/dashboard')->assertRedirect(route('login'));
+        $this->assertFalse(Auth::guard('web')->check());
     }
 
     public function test_password_sessions_are_not_checked_against_sso(): void
