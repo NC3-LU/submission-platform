@@ -54,5 +54,13 @@
                 </x-button>
             </div>
         </form>
+
+        @if (config('sso.enabled'))
+            <div class="mt-6 border-t border-gray-200 pt-6 dark:border-gray-700">
+                <a href="{{ route('sso.login') }}" class="flex w-full items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-offset-gray-800">
+                    {{ __('Log in with single sign-on') }}
+                </a>
+            </div>
+        @endif
     </x-authentication-card>
 </x-app-layout>
